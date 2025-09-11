@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel Admin - Streaming Digital</title>
+  <style>
+    :root{
+      --bg:#000;--card:#333;--muted:#444;--text:#fff;--border:#666;
+      --red:#f44336;--green:#4caf50;--blue:#2196f3;--orange:#ff9800;--purple:#9c27b0;--cyan:#00bcd4;
+    }
+    *{box-sizing:border-box}
+    body{background:var(--bg);color:var(--text);font-family:Arial,Helvetica,sans-serif;margin:0;padding:20px}
+    h1,h2,h3{margin:0 0 10px}
+    .panel{display:block}
+    input,select,textarea{width:100%;padding:10px;margin:8px 0;background:#222;color:var(--text);border:1px solid var(--border);border-radius:8px}
+    button{width:100%;padding:12px;background:#e53935;color:#fff;border:none;border-radius:10px;cursor:pointer;margin:6px 0;font-weight:600}
+    .btn-green{background:var(--green)}
+    .btn-blue{background:#1565c0}
+    .btn-orange{background:#ef6c00}
+    .btn-purple{background:#6a1b9a}
+    .btn-gray{background:#757575}
+    .btn-red{background:#d32f2f}
+    .card{background:var(--card);padding:18px;margin:16px 0;border-radius:12px}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:10px;border:1px solid var(--border);text-align:left;font-size:14px}
+    th{background:#555}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+    .grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+    .stat-card{text-align:center;background:var(--muted);padding:18px;border-radius:10px}
+    .stat-number{font-size:2.2em;font-weight:800;display:block;margin-bottom:6px}
+    .badge{display:inline-block;padding:3px 8px;border-radius:999px;font-size:12px;font-weight:700}
+    .badge.green{background:rgba(76,175,80,.2);color:var(--green)}
+    .badge.orange{background:rgba(255,152,0,.2);color:var(--orange)}
+    .badge.red{background:rgba(244,67,54,.2);color:var(--red)}
+    .kpi{display:flex;align-items:center;gap:8px}
+    .kpi .num{font-weight:800}
+    .muted{opacity:.85}
+    .top-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+    .row-actions{display:flex;gap:6px}
+    .row-actions button{width:auto;padding:6px 10px;border-radius:8px}
+    .right{ text-align:right }
+    .nowrap{white-space:nowrap}
+    @media (max-width: 900px){.grid,.grid-3,.grid-4{grid-template-columns:1fr}}
+    .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:20px}
+    .modal .content{background:#1e1e1e;border:1px solid #333;border-radius:12px;max-width:640px;width:100%;padding:18px}
+    .modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+    .firebase-status{position:fixed;top:10px;right:10px;padding:8px 12px;border-radius:8px;font-size:12px;font-weight:bold;z-index:1000;}
+    .firebase-connected{background:var(--green);color:#fff;}
+    .firebase-connecting{background:var(--orange);color:#fff;}
+    .firebase-error{background:var(--red);color:#fff;}
+
+    /* Filtros tabla */
+    .filters{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:10px}
+    @media (max-width: 900px){.filters{grid-template-columns:1fr}}
+
+    /* Estilos para el overlay de PIN */
+    #pinOverlay{
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.85);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2000;
+    }
+    .pin-box{
+      background:#1e1e1e;
+      padding:20px;
+      border-radius:12px;
+      width:320px;
+      max-width:90%;
+      text-align:center;
+      border:1px solid #444;
+    }
+    #pinInput{
+      width:100%;
+      padding:10px;
+      text-align:center;
+      font-size:18px;
+      letter-spacing:6px;
+      border-radius:8px;
+      border:1px solid #666;
+      background:#222;
+      color:#fff;
+    }
+    #pinError{ color:#f44336; font-size:13px; margin-top:8px; display:none; }
+  </style>
+</head>
+<body>
+  <div id="firebaseStatus" class="firebase-status firebase-connecting">🔄 Conectando Firebase...</div>
+
+  <div class="panel" id="panel">
+    <h1>🎬 STREAMING DIGITAL - PANEL COMPLETO</h1>
+    <div class="right" style="margin-bottom: 16px;">
+      <button onclick="logout()" class="btn-gray" style="width:auto">🚪 SALIR</button>
+    </div>
+
+    <!-- CARD SISTEMA RESUMEN BASE DE DATOS (simplificado) -->
+    <div class="card">
+      <h3>💾 RESUMEN DEL SISTEMA</h3>
+      <div class="grid">
+        <div>
+          <p class="kpi"><span>📊 Total registros:</span>&nbsp;<span class="num" id="kpiTotalRegistros">0</span></p>
+          <p class="kpi"><span>💰 Ingresos totales:</span>&nbsp;<span class="num" id="kpiIngresosTotales">$0</span></p>
+        </div>
+        <div>
+          <p class="kpi"><span>🗓️ Ingresos del mes:</span>&nbsp;<span class="num" id="kpiIngresosMes">$0</span></p>
+          <p class="kpi"><span>🧾 Creados hoy:</span>&nbsp;<span class="num" id="kpiCreadosHoy">0</span></p>
+        </div>
+      </div>
+      <div class="kpi" style="margin-top:6px"><span>🎯 Servicio top:</span>&nbsp;<span class="num" id="kpiServicioTop">-</span></div>
+      <div class="grid" style="margin-top:10px">
+        <button onclick="descargarBackup()" class="btn-blue">📥 DESCARGAR BACKUP</button>
+        <button onclick="exportarCSV()" class="btn-orange">📋 EXPORTAR CSV</button>
+      </div>
+    </div>
+
+    <!-- CARD ESTADÍSTICAS EN TIEMPO REAL (sin cambios) -->
+    <div class="card">
+      <h2>📊 ESTADÍSTICAS EN TIEMPO REAL</h2>
+      <div class="grid-4">
+        <div class="stat-card"><span class="stat-number" style="color:var(--blue)" id="totalClientes">0</span><div>Total Clientes</div></div>
+        <div class="stat-card"><span class="stat-number" style="color:var(--green)" id="clientesActivos">0</span><div>Activos</div></div>
+        <div class="stat-card"><span class="stat-number" style="color:var(--orange)" id="clientesPorVencer">0</span><div>Por vencer (7 días)</div></div>
+        <div class="stat-card"><span class="stat-number" style="color:var(--red)" id="clientesVencidos">0</span><div>Vencidos</div></div>
+      </div>
+
+      <div class="grid" style="margin-top:14px">
+        <div class="stat-card"><span class="stat-number" style="color:var(--purple)" id="ingresosMensuales">$0</span><div>Ingresos Mensuales (vencen este mes)</div></div>
+        <div class="stat-card"><span class="stat-number" style="color:var(--cyan)" id="ingresosDiarios">$0</span><div>Ingresos Diarios Promedio</div></div>
+      </div>
+
+      <div style="margin-top: 12px; background: var(--muted); padding: 12px; border-radius: 10px;">
+        <div class="grid-3">
+          <div><strong>📈 % activos:</strong> <span id="porcentajeActivos" class="badge green">0%</span></div>
+          <div><strong>⚠️ % por vencer:</strong> <span id="porcentajePorVencer" class="badge orange">0%</span></div>
+          <div><strong>❌ % vencidos:</strong> <span id="porcentajeVencidos" class="badge red">0%</span></div>
+        </div>
+        <div style="margin-top:8px"><strong>💵 Ingreso promedio por cliente:</strong> <span id="ingresoPromedio">$0</span></div>
+      </div>
+
+      <div style="margin-top:14px">
+        <h3>⏳ Próximos vencimientos (7 días)</h3>
+        <div id="listaProximos" class="top-list muted">Sin vencimientos próximos.</div>
+      </div>
+    </div>
+
+    <!-- CARD AGREGAR CLIENTE (sin cambios funcionales) -->
+    <div class="card">
+      <h2>➕ AGREGAR NUEVO CLIENTE</h2>
+      <div class="grid">
+        <input type="text" id="numero" placeholder="📱 Número WhatsApp (10-13 dígitos)" maxlength="13" />
+        <input type="text" id="nombre" placeholder="👤 Nombre del cliente" />
+      </div>
+      <select id="servicio">
+        <option value="">🎬 Seleccionar servicio...</option>
+        <option value="TV Digital">📺 TV Digital - $13000</option>
+        <option value="Netflix">🎬 Netflix - $10000</option>
+        <option value="Disney+">🏰 Disney+ - $8000</option>
+        <option value="HBO Max">🎭 HBO Max - $8000</option>
+        <option value="Amazon Prime">📦 Amazon Prime - $8000</option>
+        <option value="Paramount+">⭐ Paramount+ - $5000</option>
+        <option value="Crunchyroll">🍜 Crunchyroll - $5000</option>
+        <option value="Spotify">🎵 Spotify - $7000</option>
+        <option value="YouTube Premium">📺 YouTube Premium - $7000</option>
+      </select>
+      <div class="grid">
+        <input type="date" id="fechaActivacion" title="📅 Fecha de activación" />
+        <input type="date" id="vencimiento" title="📅 Fecha de vencimiento" />
+      </div>
+      <textarea id="notas" placeholder="📝 Notas adicionales" rows="2"></textarea>
+      <button class="btn-green" onclick="agregarCliente()">➕ AGREGAR CLIENTE</button>
+      <div id="mensaje"></div>
+    </div>
+
+    <!-- CARD BASE DE DATOS -->
+    <div class="card">
+      <h2>👥 BASE DE DATOS DE CLIENTES (<span id="clientesMostrados">0</span> de <span id="clientesTotales">0</span>)</h2>
+
+      <!-- Filtros -->
+      <div class="filters">
+        <input type="text" id="filtroNombre" placeholder="🔎 Buscar por nombre" />
+        <select id="filtroServicio">
+          <option value="">Todos los servicios</option>
+          <option value="TV Digital">TV Digital</option>
+          <option value="Netflix">Netflix</option>
+          <option value="Disney+">Disney+</option>
+          <option value="HBO Max">HBO Max</option>
+          <option value="Amazon Prime">Amazon Prime</option>
+          <option value="Paramount+">Paramount+</option>
+          <option value="Crunchyroll">Crunchyroll</option>
+          <option value="Spotify">Spotify</option>
+          <option value="YouTube Premium">YouTube Premium</option>
+        </select>
+        <select id="filtroVencimiento">
+          <option value="">Vencimiento: todos</option>
+          <option value="30">Vencen en ≤ 30 días</option>
+        </select>
+        <!-- Nuevo filtro por situación -->
+        <select id="filtroSituacion">
+          <option value="">Situación: todas</option>
+          <option value="activo">Activo</option>
+          <option value="por vencer">Por vencer</option>
+          <option value="vencido">Vencido</option>
+        </select>
+        <button id="btnLimpiarFiltros" class="btn-gray" style="width:auto">Limpiar filtros</button>
+        <!-- Nuevo botón para ordenar por vencimiento -->
+        <button id="btnOrdenarVencimiento" class="btn-blue" style="width:auto">Ordenar por Vencimiento ⬇️</button>
+      </div>
+
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>📱 Número</th>
+              <th>👤 Nombre</th>
+              <th>🎬 Servicio</th>
+              <th>📅 Activación</th>
+              <th>📅 Vencimiento</th>
+              <th>⏳ Días</th>
+              <th>💰 Precio</th>
+              <th>🧩 Estado</th>
+              <th>📊 Situación</th>
+              <th>📝 Notas</th>
+              <th class="nowrap">⚙️ Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="listaClientes">
+            <tr><td colspan="11" style="text-align:center;padding:18px">No hay clientes registrados. ¡Agrega el primero!</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL EDITAR -->
+  <div class="modal" id="modalEditar">
+    <div class="content">
+      <div class="modal-header">
+        <h3>✏️ Editar cliente</h3>
+        <button class="btn-gray" style="width:auto" onclick="cerrarModal()">✖</button>
+      </div>
+      <div class="grid">
+        <input type="text" id="edit_numero" placeholder="Número" />
+        <input type="text" id="edit_nombre" placeholder="Nombre" />
+      </div>
+      <select id="edit_servicio"></select>
+      <div class="grid">
+        <input type="date" id="edit_fechaActivacion" />
+        <input type="date" id="edit_vencimiento" />
+      </div>
+      <div class="grid">
+        <input type="number" id="edit_precio" placeholder="Precio" />
+        <select id="edit_estado">
+          <option value="activo">Activo</option>
+          <option value="inactivo">Inactivo</option>
+        </select>
+      </div>
+      <textarea id="edit_notas" rows="3" placeholder="Notas"></textarea>
+      <div class="right"><button class="btn-green" style="width:auto" onclick="guardarEdicion()">💾 Guardar cambios</button></div>
+    </div>
+  </div>
+
+  <!-- 🔒 BLOQUEO CON PIN -->
+  <div id="pinOverlay" aria-hidden="false">
+    <div class="pin-box" role="dialog" aria-labelledby="pinTitle" aria-modal="true">
+      <h3 id="pinTitle">🔒 Acceso al Panel</h3>
+      <p style="font-size:14px;opacity:0.8;margin-bottom:12px;">Ingrese PIN de 4 dígitos</p>
+      <input type="password" inputmode="numeric" pattern="[0-9]*" id="pinInput" maxlength="4" autocomplete="one-time-code" />
+      <button id="pinBtn" style="margin-top:12px;padding:10px;width:100%;border:none;border-radius:8px;background:#4caf50;color:#fff;font-weight:bold;cursor:pointer;">Ingresar</button>
+      <p id="pinError">❌ PIN incorrecto</p>
+    </div>
+  </div>
+
+  <!-- SCRIPT FIREBASE Y FUNCIONES -->
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+    import { getFirestore, collection, addDoc, doc, updateDoc, deleteDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAZNvlPveeo0ApnLaZYz3XeIe2neMo9q_8",
+      authDomain: "clientes-41fcc.firebaseapp.com",
+      projectId: "clientes-41fcc",
+      storageBucket: "clientes-41fcc.appspot.com",
+      messagingSenderId: "818741992042",
+      appId: "1:818741992042:web:8c9432555f42eb30810813",
+      measurementId: "G-VQN5HPF69Y"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    let clientes = [];
+    let idxEdit = null;
+
+    // Filtros y ordenamiento
+    const filtros = { nombre: '', servicio: '', vencen30: false, situacion: '' }; // 'situacion' añadido
+    let ordenVencimientoAsc = true; // true = ascendente (más cercano), false = descendente (más lejano)
+
+    function updateFirebaseStatus(status, message) {
+      const statusEl = document.getElementById('firebaseStatus');
+      statusEl.className = `firebase-status firebase-${status}`;
+      statusEl.textContent = message;
+    }
+
+    function cargarDesdeFirebase() {
+      updateFirebaseStatus('connecting', '🔄 Conectando Firebase...');
+      const clientesRef = collection(db, 'clientes');
+      onSnapshot(clientesRef, (snapshot) => {
+        clientes = [];
+        snapshot.forEach((docu) => {
+          const data = docu.data();
+          clientes.push({
+            ...data,
+            id: docu.id,
+            precio: Number(data.precio||0),
+            renovaciones: Number(data.renovaciones||0),
+            creadoEn: data.creadoEn || null
+          });
+        });
+        updateFirebaseStatus('connected', '✅ Firebase conectado');
+        actualizarTodo();
+      }, (error)=> {console.error(error); updateFirebaseStatus('error','❌ Error Firebase');});
+    }
+
+    async function guardarEnFirebase(c){try{await addDoc(collection(db,'clientes'),c);return true}catch(e){console.error(e);return false}}
+    async function actualizarEnFirebase(id,c){try{await updateDoc(doc(db,'clientes',id),c);return true}catch(e){console.error(e);return false}}
+    async function eliminarDeFirebase(id){try{await deleteDoc(doc(db,'clientes',id));return true}catch(e){console.error(e);return false}}
+
+    window.logout = ()=>{document.getElementById('panel').style.display='none'};
+
+    const serviciosLista=[
+      {value:'TV Digital', label:'📺 TV Digital - $13000'},
+      {value:'Netflix', label:'🎬 Netflix - $10000'},
+      {value:'Disney+', label:'🏰 Disney+ - $8000'},
+      {value:'HBO Max', label:'🎭 HBO Max - $8000'},
+      {value:'Amazon Prime', label:'📦 Amazon Prime - $8000'},
+      {value:'Paramount+', label:'⭐ Paramount+ - $5000'},
+      {value:'Crunchyroll', label:'🍜 Crunchyroll - $5000'},
+      {value:'Spotify', label:'🎵 Spotify - $7000'},
+      {value:'YouTube Premium', label:'📺 YouTube Premium - $7000'}
+    ];
+
+    function formatearMoneda(n){return '$'+(Number(n)||0).toLocaleString('es-AR')}
+    function diasEntre(f){if(!f) return 0; const hoy=new Date();hoy.setHours(0,0,0,0);const ff=new Date(f);ff.setHours(0,0,0,0);return Math.ceil((ff-hoy)/(1000*60*60*24))}
+    function situacionCliente(c){const d=diasEntre(c.vencimiento);return d<0?{label:'Vencido',cls:'red',dias:0}:d<=7?{label:'Por vencer',cls:'orange',dias:d}:{label:'Activo',cls:'green',dias:d}}
+
+    // Agregar cliente con timestamp de creación
+    window.agregarCliente = async function(){
+      const numero=document.getElementById('numero').value.trim();
+      const nombre=document.getElementById('nombre').value.trim();
+      const servicio=document.getElementById('servicio').value;
+      const fechaActivacion=document.getElementById('fechaActivacion').value;
+      const vencimiento=document.getElementById('vencimiento').value;
+      const notas=document.getElementById('notas').value.trim();
+      if(!numero||!nombre||!servicio||!fechaActivacion||!vencimiento){alert('Complete todos los campos');return;}
+      let precio=serviciosLista.find(s=>s.value===servicio)?.label.match(/\$(\d+)/)?.[1]||0;
+      const hoyISO = new Date().toISOString();
+      const cliente={numero,nombre,servicio,fechaActivacion,vencimiento,notas,precio:Number(precio),estado:'activo',renovaciones:0,creadoEn:hoyISO};
+      const ok=await guardarEnFirebase(cliente);
+      if(ok){
+        document.getElementById('mensaje').textContent='✅ Cliente agregado';
+        setTimeout(()=>{document.getElementById('mensaje').textContent=''},2000);
+        document.getElementById('numero').value='';
+        document.getElementById('nombre').value='';
+        document.getElementById('servicio').value='';
+        document.getElementById('fechaActivacion').value='';
+        document.getElementById('vencimiento').value='';
+        document.getElementById('notas').value='';
+      }
+    }
+
+    // Filtros UI
+    const filtroNombreEl = document.getElementById('filtroNombre');
+    const filtroServicioEl = document.getElementById('filtroServicio');
+    const filtroVencimientoEl = document.getElementById('filtroVencimiento');
+    const filtroSituacionEl = document.getElementById('filtroSituacion'); // Nuevo
+    const btnLimpiarFiltros = document.getElementById('btnLimpiarFiltros');
+    const btnOrdenarVencimiento = document.getElementById('btnOrdenarVencimiento'); // Nuevo
+
+    filtroNombreEl.addEventListener('input', ()=>{filtros.nombre=filtroNombreEl.value.toLowerCase(); mostrarClientes();});
+    filtroServicioEl.addEventListener('change', ()=>{filtros.servicio=filtroServicioEl.value; mostrarClientes();});
+    filtroVencimientoEl.addEventListener('change', ()=>{filtros.vencen30=(filtroVencimientoEl.value==='30'); mostrarClientes();});
+    filtroSituacionEl.addEventListener('change', ()=>{filtros.situacion=filtroSituacionEl.value; mostrarClientes();}); // Nuevo
+    btnLimpiarFiltros.addEventListener('click', ()=>{
+      filtroNombreEl.value=''; filtroServicioEl.value=''; filtroVencimientoEl.value=''; filtroSituacionEl.value=''; // Limpiar nuevo filtro
+      filtros.nombre=''; filtros.servicio=''; filtros.vencen30=false; filtros.situacion=''; // Resetear nuevo filtro
+      mostrarClientes();
+    });
+    btnOrdenarVencimiento.addEventListener('click', () => { // Nuevo
+      ordenVencimientoAsc = !ordenVencimientoAsc; // Alternar orden
+      btnOrdenarVencimiento.textContent = `Ordenar por Vencimiento ${ordenVencimientoAsc ? '⬇️' : '⬆️'}`; // Actualizar texto del botón
+      mostrarClientes();
+    });
+
+    function obtenerFiltrados(){
+      let clientesFiltrados = clientes.filter(c=>{
+        const matchNombre = !filtros.nombre || (c.nombre||'').toLowerCase().includes(filtros.nombre);
+        const matchServicio = !filtros.servicio || c.servicio===filtros.servicio;
+        const matchVence30 = !filtros.vencen30 || (diasEntre(c.vencimiento) >= 0 && diasEntre(c.vencimiento) <= 30);
+        const situacionActual = situacionCliente(c).label.toLowerCase(); // Obtener la situación actual del cliente
+        const matchSituacion = !filtros.situacion || situacionActual === filtros.situacion; // Nuevo filtro
+
+        return matchNombre && matchServicio && matchVence30 && matchSituacion; // Incluir nuevo filtro
+      });
+
+      // Aplicar ordenamiento por fecha de vencimiento
+      clientesFiltrados.sort((a, b) => {
+        const vencA = new Date(a.vencimiento);
+        const vencB = new Date(b.vencimiento);
+
+        // Manejar fechas inválidas o nulas para que aparezcan al final o principio según el orden
+        // Clientes sin fecha de vencimiento se consideran "más lejanos" o "menos prioritarios" para el ordenamiento.
+        if (isNaN(vencA.getTime()) && isNaN(vencB.getTime())) return 0; // Ambos sin fecha, no cambia el orden relativo
+        if (isNaN(vencA.getTime())) return ordenVencimientoAsc ? 1 : -1; // A sin fecha: si es ascendente, A va después; si es descendente, A va antes.
+        if (isNaN(vencB.getTime())) return ordenVencimientoAsc ? -1 : 1; // B sin fecha: si es ascendente, B va después; si es descendente, B va antes.
+
+        if (ordenVencimientoAsc) {
+          return vencA.getTime() - vencB.getTime(); // Ascendente (más cercano primero)
+        } else {
+          return vencB.getTime() - vencA.getTime(); // Descendente (más lejano primero)
+        }
+      });
+
+      return clientesFiltrados;
+    }
+
+    function mostrarClientes(){
+      const data = obtenerFiltrados();
+      const tbody=document.getElementById('listaClientes');tbody.innerHTML='';
+      if(data.length===0){tbody.innerHTML='<tr><td colspan="11" style="text-align:center;padding:18px">No hay clientes que coincidan con los filtros.</td></tr>'}
+      data.forEach((c)=>{
+        const s=situacionCliente(c);
+        const tr=document.createElement('tr');
+        const precioFmt = formatearMoneda(c.precio);
+        const dias = s.dias;
+        const wa = `https://wa.me/${String(c.numero||'').replace(/\D/g,'')}`;
+        tr.innerHTML=`<td>${c.numero}</td>
+          <td>${c.nombre}</td>
+          <td>${c.servicio}</td>
+          <td>${c.fechaActivacion||''}</td>
+          <td>${c.vencimiento||''}</td>
+          <td>${dias}</td>
+          <td>${precioFmt}</td>
+          <td>${c.estado||''}</td>
+          <td><span class="badge ${s.cls}">${s.label}</span></td>
+          <td>${c.notas||''}</td>
+          <td class="row-actions nowrap">
+            <button class="btn-blue" title="Editar" onclick="editarPorId('${c.id}')">✏️</button>
+            <button class="btn-purple" title="Renovar +30 días" onclick="renovarCliente('${c.id}')">🔄 +30</button>
+            <button class="btn-red" title="Eliminar" onclick="borrarCliente('${c.id}')">🗑️</button>
+            <button class="btn-green" title="WhatsApp" onclick="abrirWhatsApp('${wa}')">📲</button>
+          </td>`;
+        tbody.appendChild(tr);
+      });
+      document.getElementById('clientesMostrados').textContent=data.length;
+      document.getElementById('clientesTotales').textContent=clientes.length;
+      actualizarEstadisticas();
+      actualizarKPIs();
+    }
+
+    window.abrirWhatsApp = function(url){ window.open(url,'_blank'); }
+
+    // Editar por ID (desde tabla filtrada)
+    window.editarPorId=function(id){
+      const i = clientes.findIndex(x=>x.id===id);
+      if(i>=0) editarCliente(i);
+    }
+
+    window.editarCliente=function(i){
+      idxEdit=i;
+      const c=clientes[i];
+      document.getElementById('edit_numero').value=c.numero||'';
+      document.getElementById('edit_nombre').value=c.nombre||'';
+      const edit_serv=document.getElementById('edit_servicio');
+      edit_serv.innerHTML='';
+      serviciosLista.forEach(s=>{edit_serv.innerHTML+=`<option value="${s.value}" ${c.servicio===s.value?'selected':''}>${s.label}</option>`});
+      document.getElementById('edit_fechaActivacion').value=c.fechaActivacion||'';
+      document.getElementById('edit_vencimiento').value=c.vencimiento||'';
+      document.getElementById('edit_precio').value=c.precio||0;
+      document.getElementById('edit_estado').value=c.estado||'activo';
+      document.getElementById('edit_notas').value=c.notas||'';
+      document.getElementById('modalEditar').style.display='flex';
+    }
+
+    window.cerrarModal=function(){document.getElementById('modalEditar').style.display='none'}
+
+    window.guardarEdicion=async function(){
+      if(idxEdit===null) return;
+      const c=clientes[idxEdit];
+      const cambios={
+        numero: document.getElementById('edit_numero').value.trim(),
+        nombre: document.getElementById('edit_nombre').value.trim(),
+        servicio: document.getElementById('edit_servicio').value,
+        fechaActivacion: document.getElementById('edit_fechaActivacion').value,
+        vencimiento: document.getElementById('edit_vencimiento').value,
+        precio: Number(document.getElementById('edit_precio').value)||0,
+        estado: document.getElementById('edit_estado').value,
+        notas: document.getElementById('edit_notas').value.trim()
+      };
+      const ok=await actualizarEnFirebase(c.id,cambios);
+      if(ok){cerrarModal();}
+    }
+
+    window.renovarCliente = async function(id){
+      const c = clientes.find(x=>x.id===id);
+      if(!c){alert('No se encontró el cliente');return;}
+      if(!c.vencimiento){alert('El cliente no tiene fecha de vencimiento');return;}
+      const v = new Date(c.vencimiento);
+      if(isNaN(v)){alert('Fecha de vencimiento inválida');return;}
+      v.setDate(v.getDate()+30);
+      const nuevoVenc = v.toISOString().slice(0,10);
+      const renov = Number(c.renovaciones||0)+1;
+      const ok = await actualizarEnFirebase(id,{vencimiento:nuevoVenc,renovaciones:renov});
+      if(!ok){alert('No se pudo renovar');}
+    }
+
+    window.borrarCliente=async function(id){if(confirm('¿Eliminar cliente?')){await eliminarDeFirebase(id)}}
+
+    function actualizarEstadisticas(){
+      // Mantener esta sección sin cambios conceptuales
+      const total=clientes.length;
+      const activos=clientes.filter(c=>c.estado==='activo'&&diasEntre(c.vencimiento)>7).length;
+      const porVencer=clientes.filter(c=>diasEntre(c.vencimiento)<=7&&diasEntre(c.vencimiento)>=0).length;
+      const vencidos=clientes.filter(c=>diasEntre(c.vencimiento)<0).length;
+      const ingresosMensual=clientes.filter(c=> new Date(c.vencimiento).getMonth()===new Date().getMonth() && new Date(c.vencimiento).getFullYear()===new Date().getFullYear()).reduce((a,b)=>a+b.precio,0);
+      const ingresosDiario=clientes.reduce((a,b)=>a+b.precio,0)/Math.max(1,total);
+      document.getElementById('totalClientes').textContent=total;
+      document.getElementById('clientesActivos').textContent=activos;
+      document.getElementById('clientesPorVencer').textContent=porVencer;
+      document.getElementById('clientesVencidos').textContent=vencidos;
+      document.getElementById('ingresosMensuales').textContent=formatearMoneda(ingresosMensual);
+      document.getElementById('ingresosDiarios').textContent=formatearMoneda(ingresosDiario);
+      document.getElementById('porcentajeActivos').textContent=Math.round((activos/total)*100||0)+'%';
+      document.getElementById('porcentajePorVencer').textContent=Math.round((porVencer/total)*100||0)+'%';
+      document.getElementById('porcentajeVencidos').textContent=Math.round((vencidos/total)*100||0)+'%';
+      document.getElementById('ingresoPromedio').textContent=formatearMoneda(clientes.reduce((a,b)=>a+b.precio,0)/Math.max(1,total));
+      const proximos=clientes.filter(c=>diasEntre(c.vencimiento)<=7&&diasEntre(c.vencimiento)>=0).sort((a,b)=>new Date(a.vencimiento)-new Date(b.vencimiento)).slice(0,5);
+      const listaProx=document.getElementById('listaProximos');
+      listaProx.innerHTML=proximos.length?proximos.map(c=>`${c.nombre} (${diasEntre(c.vencimiento)} días)`).join('<br>'):'Sin vencimientos próximos.';
+    }
+
+    function actualizarKPIs(){
+      // KPIs del bloque "RESUMEN DEL SISTEMA"
+      const total = clientes.length;
+      const ingresosTotales = clientes.reduce((acc,c)=> acc + (Number(c.precio)||0), 0);
+      const hoy = new Date(); hoy.setHours(0,0,0,0);
+      const creadosHoy = clientes.filter(c=>{
+        if(!c.creadoEn) return false; const d=new Date(c.creadoEn); d.setHours(0,0,0,0); return d.getTime()===hoy.getTime();
+      }).length;
+      const mes = hoy.getMonth(); const anio = hoy.getFullYear();
+      const ingresosMes = clientes.filter(c=>{
+        if(!c.vencimiento) return false; const f=new Date(c.vencimiento); return f.getMonth()===mes && f.getFullYear()===anio;
+      }).reduce((a,b)=>a+(Number(b.precio)||0),0);
+      // Servicio top
+      let topLabel = '-';
+      if(total>0){
+        const mapa = new Map();
+        clientes.forEach(c=>{ mapa.set(c.servicio, (mapa.get(c.servicio)||0)+1) });
+        let max = 0; mapa.forEach((v,k)=>{ if(v>max){max=v; topLabel=k} });
+        if(max===0) topLabel='-';
+      }
+      document.getElementById('kpiTotalRegistros').textContent = total;
+      document.getElementById('kpiIngresosTotales').textContent = formatearMoneda(ingresosTotales);
+      document.getElementById('kpiIngresosMes').textContent = formatearMoneda(ingresosMes);
+      document.getElementById('kpiCreadosHoy').textContent = String(creadosHoy);
+      document.getElementById('kpiServicioTop').textContent = topLabel||'-';
+    }
+
+    function actualizarTodo(){
+      mostrarClientes();
+    }
+
+    window.descargarBackup=function(){const data=JSON.stringify(clientes,null,2);const blob=new Blob([data],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='backup_clientes.json';a.click()}
+    window.exportarCSV=function(){let csv='Número,Nombre,Servicio,Activación,Vencimiento,Días,Precio,Estado,Notas\n';clientes.forEach(c=>{const s=situacionCliente(c);csv+=`"${c.numero}","${c.nombre}","${c.servicio}","${c.fechaActivacion}","${c.vencimiento}",${s.dias},${c.precio},"${c.estado}","${c.notas||''}"\n`});const blob=new Blob([csv],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='clientes.csv';a.click()}
+
+    cargarDesdeFirebase();
+  </script>
+
+  <!-- SCRIPT DEL PIN (no-module para que sea global) -->
+  <script>
+    const PIN_CORRECTO = "1505"; // 🔑 Cambiá acá tu PIN
+
+    const pinOverlay = document.getElementById('pinOverlay');
+    const pinInput = document.getElementById('pinInput');
+    const pinBtn = document.getElementById('pinBtn');
+    const pinError = document.getElementById('pinError');
+
+    // Validación del PIN
+    function validarPin(){
+      const pinIngresado = (pinInput.value || '').trim();
+      if(pinIngresado === PIN_CORRECTO){
+        pinOverlay.style.display = 'none';
+        pinOverlay.setAttribute('aria-hidden','true');
+        pinError.style.display = 'none';
+      } else {
+        pinError.style.display = 'block';
+        // pequeño enfoque para que el usuario lo vea
+        pinInput.focus();
+      }
+    }
+
+    // Permitir sólo números y máximo 4 dígitos
+    pinInput.addEventListener('input', (e) => {
+      const clean = e.target.value.replace(/\D/g,'').slice(0,4);
+      if(e.target.value !== clean) e.target.value = clean;
+      // Si querés validar automáticamente cuando ingresa 4 dígitos, descomentá la siguiente línea:
+      // if(clean.length === 4) validarPin();
+    });
+
+    // Enviar con Enter
+    pinInput.addEventListener('keydown', (e) => {
+      if(e.key === 'Enter') validarPin();
+    });
+    pinBtn.addEventListener('click', validarPin);
+
+    // foco al cargar
+    window.addEventListener('load', () => {
+      setTimeout(()=>{ if(pinInput) pinInput.focus(); }, 100);
+    });
+  </script>
+</body>
+</html>
